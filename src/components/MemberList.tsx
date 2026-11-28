@@ -34,6 +34,7 @@ interface DirectoryProps {
   onNewMember: () => void;
   onViewMember: (id: number) => void;
   onEditMember: (id: number) => void;
+  onDeleteMember: (id: number) => Promise<void>;
   // Opens the Families tab straight on the given family's detail view — used
   // by the per-family action buttons below. These are derived from the
   // member's own `families` list rather than the backend's has_family/
@@ -104,14 +105,20 @@ export function MemberList({
   onNewMember,
   onViewMember,
   onEditMember,
+  onDeleteMember,
   onOpenFamily,
 }: DirectoryProps) {
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const activeFilterCount = countActiveFilters(filters);
   const filtersRef = useRef<HTMLDivElement>(null);
   const isSearching = search.trim() !== '';
+  const deletingMember =
+    pendingDeleteId !== null ? members.find((m) => m.id === pendingDeleteId) ?? null : null;
 
   async function handleExport(): Promise<void> {
     setExporting(true);
@@ -122,6 +129,19 @@ export function MemberList({
       notifyError(err, 'Failed to export members.');
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function confirmDelete(id: number): Promise<void> {
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      await onDeleteMember(id);
+      setPendingDeleteId(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete member.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -376,6 +396,15 @@ export function MemberList({
                         >
                           <Icon name="edit" size={14} />
                         </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => { setDeleteError(null); setPendingDeleteId(m.id); }}
+                          aria-label={`Delete ${m.first_name} ${m.last_name}`}
+                          title="Delete member"
+                        >
+                          <Icon name="trash" size={14} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -430,6 +459,37 @@ export function MemberList({
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {deletingMember && (
+          <div className="modal-overlay" onClick={() => setPendingDeleteId(null)}>
+            <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <div>
+                  <div className="eyebrow">Members</div>
+                  <h2 className="card-title">Delete Member</h2>
+                </div>
+                <button type="button" className="modal-close" onClick={() => setPendingDeleteId(null)} aria-label="Close">
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+
+              <p style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+                Are you sure you want to delete{' '}
+                <strong>{deletingMember.first_name} {deletingMember.last_name}</strong>? This removes their record,
+                family links, and picture. This action cannot be undone.
+              </p>
+              {deleteError && <div className="state-banner error" style={{ marginTop: 12 }}>{deleteError}</div>}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+                <button className="btn btn-outline btn-sm" onClick={() => setPendingDeleteId(null)} disabled={deleting}>
+                  Cancel
+                </button>
+                <button className="btn btn-danger btn-sm" onClick={() => confirmDelete(deletingMember.id)} disabled={deleting}>
+                  {deleting ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

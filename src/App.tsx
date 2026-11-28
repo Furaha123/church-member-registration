@@ -33,7 +33,7 @@ export function App() {
     return <ResetPassword />;
   }
   const [memberFilters, setMemberFilters] = useState<MemberFilters>({});
-  const { members, loading, error, addMember, editMember, getMemberById } = useMembers(
+  const { members, loading, error, addMember, editMember, removeMember, getMemberById } = useMembers(
     isAuthenticated,
     memberFilters,
   );
@@ -148,6 +148,7 @@ export function App() {
                   onNewMember={() => setRoute('register')}
                   onViewMember={openProfile}
                   onEditMember={openEdit}
+                  onDeleteMember={removeMember}
                   onOpenFamily={openMemberFamily}
                 />
               )}

@@ -1,4 +1,4 @@
-import { apiGet } from './client';
+import { apiGet, apiPost } from './client';
 import type {
   NamedLookup,
   DistrictLookup,
@@ -27,12 +27,29 @@ export const getFacultiesForEducation = (educationId: number): Promise<NamedLook
 export const getChurchResponsibilitiesForDepartment = (departmentId: number): Promise<NamedLookup[]> =>
   apiGet(`/members/departments/${departmentId}/church-responsibilities`);
 
-// Note: there is no way to create a new talent/spiritual gift/occupation/faculty
-// from the frontend — the live API only exposes GET on these lookup routes
-// (confirmed: POST returns 405 Method Not Allowed). An earlier version of this
-// form had "not on the list?" inputs that called such endpoints; they were
-// removed since the deployed backend doesn't support them. New lookup values
-// need to be added on the backend (e.g. a seeder or an admin route) first.
+// ── "Not on the list?" creation ───────────────────────────────────────────────
+// Confirmed live (re-checked against the current api-docs.json): talents,
+// spiritual gifts, occupations, education levels, faculties (per education),
+// and church responsibilities (per department) all now accept POST with a
+// trimmed, case-insensitive-unique `name`, returning the created { id, name }.
+// This previously 405'd on every one of these routes; the backend has since
+// added real create endpoints for all six under the new church-governance
+// update, so the "AddOtherField" UI can be wired back up to them.
+export const createTalent = (name: string): Promise<NamedLookup> => apiPost('/members/talents', { name });
+export const createSpiritualGift = (name: string): Promise<NamedLookup> =>
+  apiPost('/members/spiritual-gifts', { name });
+export const createOccupation = (name: string): Promise<NamedLookup> => apiPost('/members/occupations', { name });
+export const createEducation = (name: string): Promise<NamedLookup> => apiPost('/members/educations', { name });
+
+export const createFacultyForEducation = (educationId: number, name: string): Promise<NamedLookup> =>
+  apiPost(`/members/educations/${educationId}/faculties`, { name });
+
+export const createChurchResponsibilityForDepartment = (departmentId: number, name: string): Promise<NamedLookup> =>
+  apiPost(`/members/departments/${departmentId}/church-responsibilities`, { name });
+
+// Still GET-only, confirmed live: no POST /members/departments route exists,
+// so new departments themselves can't be created from the frontend — only
+// new responsibilities under an existing department.
 
 // ── Geography (province -> district -> sector -> cellule -> village) ─────────
 // Note the backend's route shape is flat, e.g. GET /v1/{province}/districts,
