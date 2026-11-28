@@ -1,4 +1,15 @@
-import { apiGet, apiGetWithMeta, apiPost, apiPostForm, apiPut, apiPutForm, apiDownload, type PageMeta, type DownloadResult } from './client';
+import {
+  apiGet,
+  apiGetWithMeta,
+  apiPost,
+  apiPostForm,
+  apiPut,
+  apiPutForm,
+  apiDelete,
+  apiDownload,
+  type PageMeta,
+  type DownloadResult,
+} from './client';
 import type { Member, MemberPayload, MemberFilters } from '../types/member';
 
 const BASE = '/members';
@@ -124,6 +135,21 @@ export const createMember = (data: MemberPayload): Promise<Member> =>
 export const updateMember = (id: number, data: MemberPayload): Promise<Member> =>
   data.picture ? apiPutForm(`${BASE}/${id}`, buildMemberFormData(data)) : apiPut(`${BASE}/${id}`, data);
 
-// Note: there is no destroy route in routes/api.php
-// (Route::apiResource('members', MemberController::class)->except('destroy')),
-// so member deletion is intentionally not available from the frontend.
+// DELETE /members/{id} — confirmed live (the backend added a real destroy
+// route; it used to 405 here). Cascades to the member's education/department/
+// talent/occupation/spiritual-gift links and family memberships, and deletes
+// their picture. Returns 204 No Content.
+export const deleteMember = (id: number): Promise<void> => apiDelete(`${BASE}/${id}`);
+
+// GET /members/exists — duplicate-check used by the registration form: once
+// first name, last name, and date of birth are all filled in, this looks up
+// any existing member(s) that match exactly, so staff can be warned before
+// creating a likely-duplicate record. Returns [] when there's no match.
+export const checkMemberExists = (
+  firstName: string,
+  lastName: string,
+  dateBirthday: string,
+): Promise<Member[]> =>
+  apiGet(
+    `${BASE}/exists?first_name=${encodeURIComponent(firstName)}&last_name=${encodeURIComponent(lastName)}&date_birthday=${encodeURIComponent(dateBirthday)}`,
+  );

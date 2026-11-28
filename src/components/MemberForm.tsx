@@ -9,6 +9,10 @@ import { EducationEntries } from './form/EducationEntries';
 import { DepartmentEntries } from './form/DepartmentEntries';
 import { ApiError, resolveMediaUrl } from '../api/client';
 import { toDisplayLabel } from '../utils/format';
+import { AddOtherField } from './form/AddOtherField';
+import { createTalent, createSpiritualGift, createOccupation, createEducation } from '../api/lookups';
+import { checkMemberExists } from '../api/members';
+import type { NamedLookup } from '../types/lookup';
 
 interface MemberFormProps {
   member?: Member;
@@ -313,9 +317,19 @@ export function MemberForm({ member, onSubmit, onSuccess, onCancel }: MemberForm
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [agreed, setAgreed] = useState(false);
 
-  const talentOptions = lookups.talents;
-  const giftOptions = lookups.spiritualGifts;
-  const occupationOptions = lookups.occupations;
+  // Newly-created lookup values (via the "not on the list?" inputs below) —
+  // confirmed live that talents, spiritual gifts, occupations, and education
+  // levels all now accept POST, so values added mid-form show up immediately
+  // without waiting for a page reload to re-fetch the shared lookup lists.
+  const [extraTalents, setExtraTalents] = useState<NamedLookup[]>([]);
+  const [extraGifts, setExtraGifts] = useState<NamedLookup[]>([]);
+  const [extraOccupations, setExtraOccupations] = useState<NamedLookup[]>([]);
+  const [extraEducations, setExtraEducations] = useState<NamedLookup[]>([]);
+
+  const talentOptions = [...lookups.talents, ...extraTalents];
+  const giftOptions = [...lookups.spiritualGifts, ...extraGifts];
+  const occupationOptions = [...lookups.occupations, ...extraOccupations];
+  const educationOptions = [...lookups.educations, ...extraEducations];
   const churchOptions = lookups.churches;
 
   const geo = useGeographyCascade(form.province_id, form.district_id, form.sector_id, form.cellule_id);
@@ -332,6 +346,43 @@ export function MemberForm({ member, onSubmit, onSuccess, onCancel }: MemberForm
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     };
   }, []);
+
+  // Duplicate-record warning: once first name, last name, and date of birth
+  // are all filled in, check for an existing exact match so staff can catch a
+  // likely re-registration before submitting. Debounced so it doesn't fire on
+  // every keystroke, and non-blocking — it's a warning, not a validation error.
+  const [duplicateMatches, setDuplicateMatches] = useState<Member[]>([]);
+  const [checkingDuplicate, setCheckingDuplicate] = useState(false);
+
+  useEffect(() => {
+    const firstName = form.first_name.trim();
+    const lastName = form.last_name.trim();
+    const dob = form.date_birthday;
+    if (!firstName || !lastName || !dob) {
+      setDuplicateMatches([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setCheckingDuplicate(true);
+      checkMemberExists(firstName, lastName, dob)
+        .then((matches) => {
+          if (cancelled) return;
+          // When editing, the record being edited matching itself isn't a duplicate.
+          setDuplicateMatches(member ? matches.filter((m) => m.id !== member.id) : matches);
+        })
+        .catch(() => {
+          if (!cancelled) setDuplicateMatches([]);
+        })
+        .finally(() => {
+          if (!cancelled) setCheckingDuplicate(false);
+        });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form.first_name, form.last_name, form.date_birthday, member]);
 
   function handlePictureChange(file: File | null): void {
     setPictureError(null);
@@ -519,6 +570,22 @@ export function MemberForm({ member, onSubmit, onSuccess, onCancel }: MemberForm
                 <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 2 }}>Can't be in the future.</div>
               )}
             </Field>
+
+            {duplicateMatches.length > 0 && (
+              <div className="field field-col-12">
+                <div className="state-banner" style={{ background: 'var(--gold-900, #3a2f10)', borderColor: 'var(--gold-400)', color: 'var(--gold-200, #f0dca0)' }}>
+                  Possible duplicate: {duplicateMatches.map((m) => `${m.first_name} ${m.last_name}`).join(', ')} already
+                  {duplicateMatches.length === 1 ? ' has a matching record' : ' have matching records'} with this
+                  name and date of birth. Double-check before submitting.
+                </div>
+              </div>
+            )}
+            {checkingDuplicate && duplicateMatches.length === 0 && (
+              <div className="field field-col-12" style={{ fontSize: 12, color: 'var(--cream-faint)', marginTop: -8 }}>
+                Checking for existing records with this name and date of birth…
+              </div>
+            )}
+
             <Field label="Is Church Member?" span={4} hint="No = visitor/attendee">
               <select
                 className="select"
@@ -673,6 +740,15 @@ export function MemberForm({ member, onSubmit, onSuccess, onCancel }: MemberForm
               placeholder={`Search ${talentOptions.length} talents…`}
               emptyText="No talents defined yet."
             />
+            <AddOtherField
+              label="Not on the list?"
+              placeholder="Add a new talent…"
+              onCreate={createTalent}
+              onAdded={(created) => {
+                setExtraTalents((prev) => [...prev, created]);
+                set('talent', [...form.talent, created.id]);
+              }}
+            />
 
             <MultiSelectChecklist
               label="Spiritual Gifts"
@@ -685,6 +761,15 @@ export function MemberForm({ member, onSubmit, onSuccess, onCancel }: MemberForm
               placeholder={`Search ${giftOptions.length} spiritual gifts…`}
               emptyText="No spiritual gifts defined yet."
             />
+            <AddOtherField
+              label="Not on the list?"
+              placeholder="Add a new spiritual gift…"
+              onCreate={createSpiritualGift}
+              onAdded={(created) => {
+                setExtraGifts((prev) => [...prev, created]);
+                set('spiritual_gift', [...form.spiritual_gift, created.id]);
+              }}
+            />
 
             <MultiSelectChecklist
               label="Occupations"
@@ -696,6 +781,15 @@ export function MemberForm({ member, onSubmit, onSuccess, onCancel }: MemberForm
               placeholder={`Search ${occupationOptions.length} occupations…`}
               emptyText="No occupations defined yet."
             />
+            <AddOtherField
+              label="Not on the list?"
+              placeholder="Add a new occupation…"
+              onCreate={createOccupation}
+              onAdded={(created) => {
+                setExtraOccupations((prev) => [...prev, created]);
+                set('occupation', [...form.occupation, created.id]);
+              }}
+            />
             <div className="field field-col-12" style={{ marginTop: 8 }}>
               <SectionTitle>Education</SectionTitle>
               {isEditing && educationPairingUncertain(member) && (
@@ -705,9 +799,15 @@ export function MemberForm({ member, onSubmit, onSuccess, onCancel }: MemberForm
                 </div>
               )}
               <EducationEntries
-                educations={lookups.educations}
+                educations={educationOptions}
                 entries={form.education}
                 onChange={(entries) => set('education', entries)}
+              />
+              <AddOtherField
+                label="Education level not on the list?"
+                placeholder="Add a new education level…"
+                onCreate={createEducation}
+                onAdded={(created) => setExtraEducations((prev) => [...prev, created])}
               />
             </div>
           </div>

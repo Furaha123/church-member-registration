@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getMembers, createMember, updateMember } from '../api/members';
+import { getMembers, createMember, updateMember, deleteMember } from '../api/members';
 import { notifySuccess, notifyError } from '../notify';
 import type { Member, MemberPayload, MemberFilters } from '../types/member';
 
@@ -10,6 +10,7 @@ interface UseMembersReturn {
   refresh: () => Promise<void>;
   addMember: (data: MemberPayload) => Promise<Member>;
   editMember: (id: number, data: MemberPayload) => Promise<Member>;
+  removeMember: (id: number) => Promise<void>;
   getMemberById: (id: number) => Member | undefined;
 }
 
@@ -71,10 +72,21 @@ export function useMembers(
     }
   }, []);
 
+  const removeMember = useCallback(async (id: number): Promise<void> => {
+    try {
+      await deleteMember(id);
+      setMembers((prev) => prev.filter((m) => m.id !== id));
+      notifySuccess('Member deleted.');
+    } catch (err) {
+      notifyError(err, 'Failed to delete member.');
+      throw err;
+    }
+  }, []);
+
   const getMemberById = useCallback(
     (id: number): Member | undefined => members.find((m) => m.id === id),
     [members],
   );
 
-  return { members, loading, error, refresh, addMember, editMember, getMemberById };
+  return { members, loading, error, refresh, addMember, editMember, removeMember, getMemberById };
 }

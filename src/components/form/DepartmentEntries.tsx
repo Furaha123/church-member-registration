@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { NamedLookup } from '../../types/lookup';
 import type { DepartmentEntry } from '../../types/member';
-import { getChurchResponsibilitiesForDepartment } from '../../api/lookups';
+import { getChurchResponsibilitiesForDepartment, createChurchResponsibilityForDepartment } from '../../api/lookups';
 import { MultiSelectChecklist } from './MultiSelectChecklist';
+import { AddOtherField } from './AddOtherField';
 import { Icon } from '../Layout';
 
 interface DepartmentEntriesProps {
@@ -100,6 +101,17 @@ function DepartmentEntryCard({ index, entry, departments, onUpdate, onRemove }: 
           onChange={(ids) => onUpdate({ church_responsibility: ids })}
           placeholder={`Search ${responsibilities.length} responsibilities…`}
           emptyText={entry.department_id ? 'No responsibilities for this department.' : 'Select a department first.'}
+        />
+        <AddOtherField
+          label="Responsibility not on the list?"
+          placeholder="Add a new church responsibility…"
+          disabled={!entry.department_id}
+          disabledHint="select a department first"
+          onCreate={(name) => createChurchResponsibilityForDepartment(entry.department_id, name)}
+          onAdded={(created) => {
+            setResponsibilities((prev) => [...prev, created]);
+            onUpdate({ church_responsibility: [...entry.church_responsibility, created.id] });
+          }}
         />
       </div>
     </div>
