@@ -33,7 +33,15 @@ export function AddOtherField({ label, placeholder, onCreate, onAdded, disabled,
       onAdded(created);
       setValue('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not add that. Please try again.');
+      // Laravel's top-level message on a 422 is a generic "The given data was
+      // invalid." — the specific, useful text ("This occupation already
+      // exists.", "Occupation name is required.") lives per-field under
+      // errors.name, so prefer that when present.
+      if (err instanceof ApiError) {
+        setError(err.errors?.name?.[0] ?? err.message);
+      } else {
+        setError('Could not add that. Please try again.');
+      }
     } finally {
       setSubmitting(false);
     }
