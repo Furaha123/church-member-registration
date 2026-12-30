@@ -7,7 +7,7 @@ import { getMembersPage, exportMembers } from '../api/members';
 import { resolveMediaUrl } from '../api/client';
 import { notifyError } from '../notify';
 import { toDisplayLabel } from '../utils/format';
-import { roleLabel, roleIcon } from '../utils/familyRoles';
+import { roleLabel } from '../utils/familyRoles';
 import type { RoleType } from '../types/family';
 
 // Saves a fetched Blob to disk via a throwaway <a download> link — the
@@ -47,7 +47,6 @@ interface DirectoryProps {
 interface FamilyLinkButtonProps {
   label: string;
   tooltip: string;
-  icon: string;
   familyId: number;
   onOpen: (familyId: number) => void;
 }
@@ -55,7 +54,7 @@ interface FamilyLinkButtonProps {
 // A "Has Family" or "Birth Family" action button — only rendered at all when
 // the member actually has that link (see the row below), so it's always a
 // live, clickable pill that jumps straight to the family's detail view.
-function FamilyLinkButton({ label, tooltip, icon, familyId, onOpen }: FamilyLinkButtonProps) {
+function FamilyLinkButton({ label, tooltip, familyId, onOpen }: FamilyLinkButtonProps) {
   return (
     <button
       type="button"
@@ -63,7 +62,7 @@ function FamilyLinkButton({ label, tooltip, icon, familyId, onOpen }: FamilyLink
       onClick={() => onOpen(familyId)}
       title={tooltip}
     >
-      <Icon name={icon} size={12} /> {label}
+      {label}
     </button>
   );
 }
@@ -334,7 +333,14 @@ export function MemberList({
               <tbody>
                 {pagedMembers.map((m) => {
                   const pictureUrl = resolveMediaUrl(m.picture_url);
-                  const linkedFamilies = activeFamilies(m);
+                  // "Has Family" (heading one, as father/mother/guardian) and
+                  // "Has Birth Family" (child in one) are tracked independently —
+                  // each shows its own linked pill(s) when present, or its own
+                  // muted "No ..." indicator when absent, regardless of whether
+                  // the other one is present.
+                  const linked = activeFamilies(m);
+                  const parentFamilies = linked.filter((f) => f.role_type !== 'child');
+                  const birthFamilies = linked.filter((f) => f.role_type === 'child');
                   return (
                   <tr key={m.id}>
                     <td>
@@ -362,20 +368,34 @@ export function MemberList({
                     </td>
                     <td>
                       <div className="row-actions">
-                        {linkedFamilies.length > 0 ? (
-                          linkedFamilies.map((f) => (
+                        {parentFamilies.length > 0 ? (
+                          parentFamilies.map((f) => (
                             <FamilyLinkButton
                               key={f.family_id}
                               label={roleLabel(f.role_type as RoleType)}
                               tooltip={`View ${f.family_name}`}
-                              icon={roleIcon(f.role_type as RoleType)}
                               familyId={f.family_id}
                               onOpen={onOpenFamily}
                             />
                           ))
                         ) : (
-                          <span className="family-action unlinked" title="No family linked to this member.">
-                            <Icon name="home" size={12} /> No Family
+                          <span className="family-action unlinked" title="This member doesn't head a family.">
+                            No Family
+                          </span>
+                        )}
+                        {birthFamilies.length > 0 ? (
+                          birthFamilies.map((f) => (
+                            <FamilyLinkButton
+                              key={f.family_id}
+                              label="Has Birth Family"
+                              tooltip={`View ${f.family_name}`}
+                              familyId={f.family_id}
+                              onOpen={onOpenFamily}
+                            />
+                          ))
+                        ) : (
+                          <span className="family-action unlinked" title="No birth family on record for this member.">
+                            No Birth Family
                           </span>
                         )}
                         <button
